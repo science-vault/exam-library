@@ -57,7 +57,7 @@ def pair_name(path, *, strip_paper_words=False):
 def exam_pairs(documents):
     def folder(path):
         parent = path.parent
-        if re.fullmatch(r'(?:marking[ _-]*(?:keys?|guides?|schemes?)|solutions?|answers?|papers?|question[ _-]+(?:papers?|booklets?))', parent.name, re.I):
+        if re.fullmatch(r'(?:marking[ _-]*(?:keys?(?:[ _-]+and[ _-]+solutions?)?|guides?|schemes?)|solutions?|answers?|(?:exam[ _-]+)?papers?|question[ _-]+(?:papers?|booklets?))', parent.name, re.I):
             return parent.parent
         return parent
 
@@ -103,6 +103,11 @@ def infer(path):
   if before.casefold() in ['science','mathematics','humanities'] and after and after.casefold()!=before.casefold():
    b['subject']=after;tail=tail[1:]
   else:b['subject']=SUBJECTS.get(before.casefold(),before)
+  # Archive subfolders can identify the actual exam year level more precisely.
+  nested_levels={int(level[1]) for part in tail
+                 if (level:=re.fullmatch(r'Year[ _-]*(1[12])(?:\s*[-–—]\s*.+)?',part,re.I))}
+  if len(nested_levels)==1:
+   b['years']=list(nested_levels)
   year=next((int(x) for x in tail if re.fullmatch(r'(19|20)\d{2}',x)),None)
   if year:b['examYear']=year
   non_school=r'^(?:(?:19|20)\d{2}|semester|stage|sample|practice exams|exam \d|a level physics|hsc trials|british columbia|\[other\]|11 physics)'
