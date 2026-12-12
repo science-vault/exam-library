@@ -64,4 +64,23 @@ class UploadedFormats(unittest.TestCase):
     self.assertTrue(rows[prefix + name]['markingKeySourcePath'].endswith('MARKING KEY.docx'))
    self.assertTrue(rows[prefix + 'Q ONLY - Edited']['markingKeySourcePath'].endswith('MARKING KEY - Edited.docx'))
    self.assertEqual(rows[prefix + 'MARKING KEY - Revised']['documentRole'], 'Marking key')
+ def test_archive_answers_and_practice_title(self):
+  with tempfile.TemporaryDirectory() as d:
+   root=Path(d)
+   archive=root/'resources/Secondary/Science/Year 12/Physics/Australian Physics Olympiad/2008'
+   for folder,name in [
+    ('Exam papers','2008-asoe-physics-exam.pdf'),
+    ('Papers with included answers','2008-asoe-physics-exam-a-answers.pdf'),
+    ('Papers with included answers','2008-asoe-physics-exam-b-answers.pdf'),
+   ]:
+    (archive/folder).mkdir(parents=True,exist_ok=True)
+    (archive/folder/name).write_text(name)
+   (archive/'(GENERATED) Questions Part 1.pdf').write_text('practice')
+   rows=build(root)['resources']
+   self.assertEqual(len(rows),2)
+   paper=next(row for row in rows if row.get('markingKeyUrl'))
+   self.assertEqual(len(paper['relatedResources']),1)
+   practice=next(row for row in rows if row['examType']=='Practice exam')
+   self.assertIn('Questions Part 1',practice['title'])
+   self.assertNotIn('generated',practice['title'].lower())
 if __name__=='__main__':unittest.main()

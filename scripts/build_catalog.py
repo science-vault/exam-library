@@ -54,10 +54,39 @@ def pair_name(path, *, strip_paper_words=False):
     return ''.join(name.split())
 
 
+PRACTICE_LABEL = re.compile(r'^\s*(?:\(generated\)|\[generated\]|generated\b)\s*[-:–— ]*', re.I)
+
+
+def public_title(title):
+    title = PRACTICE_LABEL.sub('', title)
+    title = re.sub(r'\.(?:pdf|docx?)$', '', title, flags=re.I)
+    title = re.sub(r'(?<![A-Za-z])(?:Yr|Y)(1[12])\b', r'Year \1', title)
+    return ' '.join(title.replace('_', ' ').split()).strip(' –—-')
+
+
+def unordered_pair_name(path):
+    name = filename(path)
+    name = re.sub(r'\b(?:semester|sem) (?:one|1)\b', 'semester1', name)
+    name = re.sub(r'\b(?:semester|sem) (?:two|2)\b', 'semester2', name)
+    name = re.sub(r'\b(?:phy|physics)\b', 'physics', name)
+    for pattern in (QUESTION_BOOKLET, KEY_WORDS, PAPER_WORDS,
+                    r'\b(?:written|web version|print version|print|exam booklet|qp|pdf|docx?)\b'):
+        name = re.sub(pattern, ' ', name)
+    return tuple(sorted(name.split()))
+
+
+def olympiad_year(path):
+    if 'Australian Physics Olympiad' not in path.parts:
+        return None
+    name = filename(path)
+    match = re.match(r'(20\d{2}) ', name)
+    return match[1] if match and re.search(r'\b(?:asoe|nqe)\b', name) else None
+
+
 def exam_pairs(documents):
     def folder(path):
         parent = path.parent
-        if re.fullmatch(r'(?:marking[ _-]*(?:keys?(?:[ _-]+and[ _-]+solutions?)?|guides?|schemes?)|solutions?|answers?|(?:exam[ _-]+)?papers?|question[ _-]+(?:papers?|booklets?))', parent.name, re.I):
+        if re.fullmatch(r'(?:marking[ _-]*(?:keys?(?:[ _-]+and[ _-]+solutions?)?|guides?|schemes?)|solutions?|answers?|papers with included answers|(?:exam[ _-]+)?papers?|question[ _-]+(?:papers?|booklets?))', parent.name, re.I):
             return parent.parent
         return parent
 
@@ -83,6 +112,17 @@ def exam_pairs(documents):
                 ]
                 if len({filename(paper) for paper in canonical}) == 1:
                     matches = canonical
+            if not matches:
+                signature = unordered_pair_name(key)
+                if len(signature) >= 3:
+                    same = [paper for paper in papers if unordered_pair_name(paper) == signature]
+                    if len(same) == 1:
+                        matches = same
+            if not matches and (year := olympiad_year(key)):
+                candidates = [paper for paper in papers if olympiad_year(paper) == year
+                              and not re.search(r'\b(?:booklet|report|section|part)\b', filename(paper))]
+                if len(candidates) == 1:
+                    matches = candidates
             for paper in matches:
                 pairs.setdefault(paper, []).append(key)
     return pairs
@@ -137,6 +177,17 @@ def build(root):
   if not b.get('added'):
    try:dates=subprocess.check_output(['git','log','--diff-filter=A','--format=%aI','--',b['sourcePath']],cwd=root,stderr=subprocess.DEVNULL,text=True).strip().splitlines();b['added']=dates[-1][:10] if dates else date.today().isoformat()
    except (subprocess.CalledProcessError,FileNotFoundError):b['added']=date.today().isoformat()
+  if PRACTICE_LABEL.match(b['title']) or PRACTICE_LABEL.match(p.stem):
+   b['examType']='Practice exam'
+   title=public_title(b['title'])
+   if re.fullmatch(r'questions?(?: part [0-9A-Z]+)?',title,re.I):
+    session=' '.join(str(x) for x in [b['subject'],b.get('examYear'),*(f"Year {y}" for y in b['years'])] if x)
+    title=f'{session} – {title}' if session else title
+   b['title']=f'{title} – Practice' if not re.search(r'\b(?:practice|mock)\b',title,re.I) else title
+  else:
+   b['title']=public_title(b['title'])
+  for related in b.get('relatedResources', []):
+   related['title']=public_title(related['title'])
   validate(b)
   if identity in seen:
    seen[identity].setdefault('alternateSourcePaths',[]).append(b['sourcePath'])
